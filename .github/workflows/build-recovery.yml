@@ -40,7 +40,7 @@ jobs:
         run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Get our tree and scripts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check the tree (fast, before downloading anything)
         run: bash scripts/47-lint-recovery-tree.sh
@@ -50,7 +50,7 @@ jobs:
 
       - name: Restore the compiler cache
         if: env.CCACHE_ON == '1'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /fox/ccache
           key: ccache-fox16-m31-${{ github.run_id }}
@@ -100,7 +100,7 @@ jobs:
 
       - name: Save the compiler cache (also after a failed or stopped build)
         if: always() && env.CCACHE_ON == '1'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /fox/ccache
           key: ccache-fox16-m31-${{ github.run_id }}
@@ -113,7 +113,7 @@ jobs:
           { df -h / /mnt /fox; free -h; } > out/disk-and-memory.txt 2>&1 || true
 
       - name: Upload the recovery image
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: recovery-m31-run${{ github.run_number }}
           path: |
@@ -124,7 +124,7 @@ jobs:
 
       - name: Upload logs and reports (also when something failed)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logs-run${{ github.run_number }}
           path: |
