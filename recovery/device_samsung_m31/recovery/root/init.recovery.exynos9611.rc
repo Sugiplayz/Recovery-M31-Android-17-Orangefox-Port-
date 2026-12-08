@@ -1,0 +1,13 @@
+# Our own init for the M31 recovery (ro.hardware = exynos9611).
+import /init.recovery.samsung.rc
+
+on init
+    # Long recovery I/O must not trip the hung-task detector (the stock recovery does the same).
+    write /proc/sys/kernel/hung_task_timeout_secs 0
+
+on fs
+    # UFS boot device links. ueventd normally creates /dev/block/by-name already; these are a fallback and
+    # fail harmlessly when the links exist.
+    wait /dev/block/platform/13520000.ufs
+    symlink /dev/block/platform/13520000.ufs /dev/block/bootdevice
+    symlink /dev/block/platform/13520000.ufs/by-name /dev/block/by-name

@@ -1,0 +1,6 @@
+# Text files are stored and checked out with LF (the scripts run under bash); binaries are never converted.
+* text=auto eol=lf
+*.img binary
+*.dtb binary
+recovery/device_samsung_m31/prebuilt/Image binary
+recovery/device_samsung_m31/prebuilt/recovery_dtbo binary

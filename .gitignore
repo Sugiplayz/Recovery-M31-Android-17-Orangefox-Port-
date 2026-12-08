@@ -1,0 +1,21 @@
+# This repository holds only what the GitHub build needs: our recovery device tree, its scripts and the
+# workflow. Everything else in this folder (backups, EFS images, firmware, the WSL disk, notes, tools) is
+# ignored on purpose: allow-list, not block-list, so nothing new can slip in by accident.
+/*
+!/.gitignore
+!/.gitattributes
+!/.github/
+!/recovery/
+/recovery/*
+!/recovery/device_samsung_m31/
+!/scripts/
+/scripts/*
+!/scripts/10-cpu-check.py
+!/scripts/bootimg.py
+!/scripts/dtimg.py
+!/scripts/44-pack-recovery.sh
+!/scripts/45-recovery-prebuilts.sh
+!/scripts/46-build-recovery.sh
+!/scripts/47-lint-recovery-tree.sh
+!/scripts/48-fox-makefile-check.sh
+!/scripts/49-gh-prepare-runner.sh

@@ -1,0 +1,27 @@
+# Our own M31 recovery fstab (AOSP format). TWRP-only details (names, backup, flashing) are in twrp.flags.
+# Sources: stock CXB1 recovery fstab and the vendor fstab of the ROM's vendor (A51 HWI5).
+#
+# <src>                        <mnt_point>   <type>  <mnt_flags and options>                <fs_mgr_flags>
+
+# Logical partitions in super. The recovery maps them itself. The real file system is detected on the phone
+# (blkid), so these types are only the expected ones: One UI 9 (and WROM) use EROFS here.
+system                         /system       erofs   ro                                     wait,logical
+system_ext                     /system_ext   erofs   ro                                     wait,logical
+product                        /product      erofs   ro                                     wait,logical
+vendor                         /vendor       ext4    ro                                     wait,logical
+odm                            /odm          ext4    ro                                     wait,logical
+
+/dev/block/by-name/metadata    /metadata     ext4    noatime,nosuid,nodev,discard           wait,check,formattable
+
+# /data: mount options as the ROM's vendor fstab. No encryption flags in the first (non-crypto) build.
+# length=-20480 keeps the last 20 KiB free when formatting, as Samsung's own recovery does.
+/dev/block/by-name/userdata    /data         f2fs    noatime,nosuid,nodev,discard,usrquota,grpquota,fsync_mode=nobarrier,reserve_root=32768,resgid=5678    wait,check,quota,reservedsize=128M,checkpoint=fs,length=-20480
+
+/dev/block/by-name/cache       /cache        ext4    noatime,nosuid,nodev                   wait,check
+
+# Raw partitions
+/dev/block/by-name/boot        /boot         emmc    defaults                               defaults
+/dev/block/by-name/recovery    /recovery     emmc    defaults                               defaults
+/dev/block/by-name/dtbo        /dtbo         emmc    defaults                               defaults
+/dev/block/by-name/super       /super        emmc    defaults                               defaults
+/dev/block/by-name/misc        /misc         emmc    defaults                               defaults

@@ -1,0 +1,14 @@
+# Stock M31 recovery.img header (M315FXXS4CXB1, official Samsung firmware), by scripts/45-recovery-prebuilts.sh.
+# sha256 of that recovery.img: c29eaed289e9fffa29bd6ff67b47127638bfc145935f00a76c30643ef1758663
+# Stock cmdline (ours differs on purpose, see 44-pack-recovery.sh): androidboot.selinux=permissive androidboot.selinux=permissive loop.max_part=7
+header_version=2
+page_size=2048
+kernel_addr=0x10008000
+ramdisk_addr=0x11000000
+second_addr=0x00000000
+tags_addr=0x10000100
+dtb_addr=0x10000000
+os_version=12.0.0
+os_patch_level=2024-02
+board=SRPSL10A004RU
+header_size=1660

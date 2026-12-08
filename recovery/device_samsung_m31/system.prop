@@ -1,0 +1,4 @@
+# Recovery properties for the M31. The bootloader normally passes these as androidboot.* values;
+# these are fallbacks (a value already set from the bootloader wins).
+ro.boot.dynamic_partitions=true
+ro.boot.bootdevice=13520000.ufs

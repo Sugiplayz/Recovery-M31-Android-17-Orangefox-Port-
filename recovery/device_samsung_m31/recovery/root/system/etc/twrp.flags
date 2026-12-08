@@ -1,0 +1,30 @@
+# TWRP/OrangeFox extras for our own M31 recovery.
+# Never listed here on purpose: bootloader, param/up_param, modem (radio/cp_debug), PIT, keystorage, steady,
+# uh/uhcfg, persistent, keydata/keyrefuge, vbmeta. The recovery has no menu entry that could write them.
+#
+# <mount point>     <fs>   <device>                          <flags>
+
+/boot               emmc   /dev/block/by-name/boot           flags=display="Boot";backup=1;flashimg=1
+/recovery           emmc   /dev/block/by-name/recovery       flags=display="Recovery";backup=1;flashimg=1
+/dtbo               emmc   /dev/block/by-name/dtbo           flags=display="DTBO";backup=1;flashimg=1
+/super              emmc   /dev/block/by-name/super          flags=display="Super (system, vendor, product, odm)";backup=1;flashimg=1
+
+/system             erofs  system                            flags=display="System";logical;wipeingui
+/system_ext         erofs  system_ext                        flags=display="System_ext";logical;wipeingui
+/product            erofs  product                           flags=display="Product";logical;wipeingui
+/vendor             ext4   vendor                            flags=display="Vendor";logical;wipeingui
+/odm                ext4   odm                               flags=display="ODM";logical;wipeingui
+
+/metadata           ext4   /dev/block/by-name/metadata       flags=display="Metadata";backup=1
+/cache              ext4   /dev/block/by-name/cache          flags=display="Cache";wipeingui
+
+# EFS (IMEI, network) as raw images: backup and exact restore only. Never mounted, so never modified.
+/efs                emmc   /dev/block/by-name/efs            flags=display="EFS";backup=1
+/sec_efs            emmc   /dev/block/by-name/sec_efs        flags=display="Sec EFS";backup=1
+
+# Samsung carrier (CSC) partitions as raw images
+/prism              emmc   /dev/block/by-name/prism          flags=display="Prism (CSC)";backup=1;flashimg=1
+/optics             emmc   /dev/block/by-name/optics         flags=display="Optics (CSC)";backup=1;flashimg=1
+
+# microSD (exFAT/FAT; our kernel mounts exFAT natively)
+/external_sd        vfat   /dev/block/mmcblk0p1 /dev/block/mmcblk0   flags=display="microSD";storage;wipeingui;removable

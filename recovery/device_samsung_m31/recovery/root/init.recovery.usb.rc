@@ -1,0 +1,43 @@
+# Our own USB setup for the M31 recovery (configfs, DWC3 controller 13200000.dwc3).
+# OrangeFox's init.rc already creates the gadget, the adb FunctionFS and the adb/sideload triggers when
+# sys.usb.configfs=1. This file adds MTP over FunctionFS and the "mtp,adb" mode the recovery uses by default.
+#
+# Order of events when the recovery turns MTP on: sys.usb.config -> none -> mtp,adb, then its MTP server
+# writes its descriptors and sets sys.usb.ffs.mtp.ready=1. adbd sets sys.usb.ffs.ready=1. The controller is
+# only bound once both functions are ready.
+# In mtp,adb mode the IDs are Samsung's own (04E8:6860, MTP first, ADB second, like One UI), so Windows
+# uses the Samsung USB driver it already has for this phone.
+
+on early-init
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller 13200000.dwc3
+
+on fs && property:sys.usb.configfs=1
+    mkdir /config/usb_gadget/g1/functions/ffs.mtp
+    # Microsoft OS descriptors, so Windows can match drivers to the adb/MTP interfaces
+    write /config/usb_gadget/g1/os_desc/b_vendor_code 0x1
+    write /config/usb_gadget/g1/os_desc/qw_sign "MSFT100"
+    write /config/usb_gadget/g1/os_desc/use 1
+    symlink /config/usb_gadget/g1/configs/b.1 /config/usb_gadget/g1/os_desc/b.1
+
+on fs
+    mkdir /dev/usb-ffs/mtp 0770 mtp mtp
+    mount functionfs mtp /dev/usb-ffs/mtp rmode=0770,fmode=0660,uid=1024,gid=1024,no_disconnect=1
+
+on property:sys.usb.config=mtp,adb
+    start adbd
+
+on property:sys.usb.config=none && property:sys.usb.configfs=1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+
+on property:sys.usb.config=mtp,adb && property:sys.usb.ffs.ready=1 && property:sys.usb.ffs.mtp.ready=1 && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/UDC "none"
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/idVendor 0x04E8
+    write /config/usb_gadget/g1/idProduct 0x6860
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
+    symlink /config/usb_gadget/g1/functions/ffs.mtp /config/usb_gadget/g1/configs/b.1/f1
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}

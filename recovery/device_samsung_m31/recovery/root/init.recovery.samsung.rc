@@ -1,0 +1,7 @@
+# Samsung bits, as in the stock CXB1 recovery.
+on init
+    # In Android /efs is a link to /mnt/vendor/efs. The recovery never mounts EFS (raw image backup only),
+    # it only needs the directories to exist.
+    rm /efs
+    mkdir /efs
+    mkdir /sec_efs
