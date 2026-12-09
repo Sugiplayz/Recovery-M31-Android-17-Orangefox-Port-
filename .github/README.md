@@ -56,7 +56,12 @@ untick "Use the compiler cache" there.
    all the failures that don't depend on each other. 44 refuses the image if any of these fail:
    - the ramdisk is over 15.5 MiB (the M31 bootloader's limit);
    - the image doesn't fit the recovery partition;
-   - a binary uses instructions the Cortex-A73/A53 can't run, or can't be checked;
+   - a binary uses instructions the Cortex-A73/A53 can't run, or can't be checked. A newer instruction is only
+     accepted where the code itself proves it runs after a check of the CPU: the compiler's atomics and SME helpers,
+     or code chosen by CPU at start-up (`10-cpu-check.py` lists the exact forms). The note names each file it
+     refuses, with its instructions. Run 5 built the recovery in 19 minutes (with the cache) and stopped here: the
+     first version of the check didn't know those helpers. OrangeFox's static busybox and magiskboot contain them,
+     and Android 16's `setjmp` brings the SME ones into every static program;
    - the header differs from the stock recovery's;
    - the parts in the image differ from what went in.
 7. Save the compiler cache, even after a failed build, then upload:

@@ -30,7 +30,7 @@ annotate() {   # annotate <title> [<log: its error lines, else its last lines, g
   if [ -n "${2:-}" ] && [ -f "$2" ]; then
     # Build progress lines are left out: module paths in them can hold "error:" (run 4: "crates/thiserror:libthiserror").
     msg=$(grep -avE '^\[ *[0-9]+% [0-9]+/[0-9]+\]' "$2" \
-            | grep -aE '(^|[^[:alnum:]_])(error|fatal):|FAIL|build stopped|^\*\*|^#### ' \
+            | grep -aE '(^|[^[:alnum:]_])(error|fatal):|FAIL|LIKELY CRASH|build stopped|^\*\*|^#### ' \
             | awk '!seen[$0]++' | cut -c1-400 | tail -15 || true)
     [ -n "$msg" ] || msg=$(tail -20 "$2" | cut -c1-400 || true)
   fi

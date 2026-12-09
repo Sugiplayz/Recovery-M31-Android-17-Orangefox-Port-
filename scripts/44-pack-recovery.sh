@@ -12,7 +12,8 @@
 # Checks (any failure = no image):
 #   - prebuilt kernel / DT tables / stock header file match prebuilt/SHA256SUMS
 #   - ramdisk decompresses and holds init, the recovery binary and our M31 files
-#   - every ELF in it passes the ARMv8.0 instruction check (Cortex-A73/A53 have no newer instructions)
+#   - every ELF in it passes the ARMv8.0 instruction check (Cortex-A73/A53 have no newer instructions; newer
+#     ones only count as safe behind a check of the CPU, in the forms 10-cpu-check.py describes)
 #   - compressed ramdisk <= 15.5 MiB (the bootloader loads it into a 16 MiB window at 0x84000000)
 #   - whole image <= the recovery partition (71,106,560 B)
 #   - header identical to the stock recovery.img (prebuilt/stock-recovery-header.txt), cmdline as intended,
@@ -78,9 +79,19 @@ N_ELF=$(wc -l < "$W/elves.txt")
 [ "$N_ELF" -gt 0 ] || fail "no ELF files found in the ramdisk"
 python3 -I "$S/10-cpu-check.py" "$W/cpu.tsv" "@$W/elves.txt" > "$W/cpu.log" 2>&1 || { cat "$W/cpu.log"; fail "ARMv8.0 check failed (see above)"; }
 [ $(( $(wc -l < "$W/cpu.tsv") - 1 )) -eq "$N_ELF" ] || fail "ARMv8.0 check scanned $(( $(wc -l < "$W/cpu.tsv") - 1 )) of $N_ELF ELF files (32-bit or non-ARM files?)"
-if grep -q $'\terror:' "$W/cpu.tsv"; then grep $'\terror:' "$W/cpu.tsv"; fail "ARMv8.0 check could not read some files"; fi
-if grep -q 'LIKELY CRASH' "$W/cpu.tsv"; then grep 'LIKELY CRASH' "$W/cpu.tsv"; fail "ARMv8.0 check"; fi
-echo "ARMv8.0 check: $N_ELF ELF files, none with unguarded newer instructions ($(grep -c 'maybe(dispatch)' "$W/cpu.tsv" || true) check the CPU first)"
+if grep -q $'\terror:' "$W/cpu.tsv"; then
+  grep $'\terror:' "$W/cpu.tsv" | sed "s|$W/root/|/|"
+  fail "ARMv8.0 check could not read: $(grep $'\terror:' "$W/cpu.tsv" | cut -f1 | sed "s|$W/root/|/|" | head -8 | tr '\n' ' ')"
+fi
+if grep -q 'LIKELY CRASH' "$W/cpu.tsv"; then
+  # one line per file: its place in the ramdisk, how it is linked, and its newer instructions (run 5 only said "FAIL")
+  awk -F'\t' -v root="$W/root/" 'NR == 1 { for (i = 3; i <= NF - 2; i++) h[i] = $i; next }
+    $NF ~ /LIKELY CRASH/ { f = $1; sub(root, "/", f); s = ""
+      for (i = 3; i <= NF - 2; i++) if ($i > 0) s = s " " h[i] "=" $i
+      printf "LIKELY CRASH: %s (%s):%s\n", f, $2, s }' "$W/cpu.tsv" | tee "$W/cpu-crash.txt"
+  fail "ARMv8.0 check: $(wc -l < "$W/cpu-crash.txt") file(s) use newer instructions without checking the CPU: $(cut -d' ' -f3 "$W/cpu-crash.txt" | head -8 | tr '\n' ' ')"
+fi
+echo "ARMv8.0 check: $N_ELF ELF files, none with newer instructions outside a CPU check ($(grep -c 'maybe(' "$W/cpu.tsv" || true) choose code by CPU at start-up; $(awk -F'\t' 'NR > 1 && $(NF - 1) > 0' "$W/cpu.tsv" | wc -l) contain the compiler's CPU-checked helpers)"
 
 # 3. smallest compression the kernel can read (CONFIG_RD_LZMA / CONFIG_RD_XZ; xz with CRC32, no BCJ)
 xz --format=lzma -9e -c "$W/ramdisk.cpio" > "$W/rd.lzma"

@@ -70,7 +70,11 @@ TWRP's parser does), no personal data in text or binary files, prebuilt checksum
 OrangeFox's own makefiles with our settings. It was also checked against planted bad input.
 `44-pack-recovery.sh` refuses an image if the ramdisk is over 15.5 MiB, the image doesn't fit the partition,
 any binary has instructions the A73/A53 can't run (or can't be checked), our files are missing, or the header
-differs from stock (`prebuilt/stock-recovery-header.txt`). It reads and writes images with `scripts/bootimg.py`
+differs from stock (`prebuilt/stock-recovery-header.txt`). A newer instruction only passes where the code proves
+a CPU check comes first (the compiler's outline atomics and SME helpers, or start-up dispatch). The check
+(`scripts/10-cpu-check.py`) was tested on 29 hand-made cases (8 to accept, 21 to refuse), OrangeFox's prebuilts,
+the stock recovery, and the S26 FE's ramdisks: its 3 static programs from the same Android 16 toolchain pass, and
+all 177 of its programs built for newer CPUs fail. It reads and writes images with `scripts/bootimg.py`
 (checked against AOSP's unpack_bootimg on the stock recovery and boot images).
 Self-test done: stock ramdisk + our kernel → 47.8 MB image, ramdisk 10.4 MiB, header identical.
 `46-build-recovery.sh` was run against a stand-in OrangeFox tree: it packs on success and stops on a failed
