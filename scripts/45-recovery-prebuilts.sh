@@ -26,13 +26,21 @@ $DTIMG show $T/dtb/dtb.dtb $T/recovery_dtbo
 } > $T/stock-recovery-header.txt
 cd $T
 sha256sum Image dtb/dtb.dtb recovery_dtbo stock-recovery-header.txt > SHA256SUMS
+# The Image's source (GPL): At30c's public branch plus our own commits, which go next to it as patch files.
+UP=refs/remotes/at30c/m21s-oneui9-android17
+URL=$(git -C $KSRC remote get-url at30c)
+BASE=$(git -C $KSRC rev-parse --short=12 "$(git -C $KSRC merge-base $UP HEAD)")
+rm -rf kernel-patches
+git -C $KSRC format-patch -q --no-signature -o "$T/kernel-patches" "$UP..HEAD"
 {
-  echo "Image:          our kernel, $(strings Image | grep -m1 'Linux version' | cut -d'(' -f1)"
-  # upstream = At30c's public branch; our own commits on top are listed one by one (the GPL source of the Image)
-  UP=refs/remotes/at30c/m21s-oneui9-android17
-  echo "                source $(git -C $KSRC remote get-url at30c 2>/dev/null) branch ${UP##*/} at $(git -C $KSRC rev-parse --short=12 "$(git -C $KSRC merge-base $UP HEAD)")"
-  git -C $KSRC log --reverse --format='                + our commit %h: %s' $UP..HEAD
-  echo "                built $(date -r $K '+%Y-%m-%d %H:%M') by scripts/20-kernel-build.sh"
+  echo "Image:          our kernel: $(strings Image | grep -m1 'Linux version')"
+  echo "                source: $URL"
+  echo "                branch ${UP##*/} at $BASE, plus our commits (kernel-patches/):"
+  git -C $KSRC log --reverse --format='                  %h %s' $UP..HEAD
+  echo "                to rebuild it: git clone -b ${UP##*/} $URL k; cd k; git checkout $BASE"
+  echo "                  git am <this folder>/kernel-patches/*.patch; git submodule update --init"
+  echo "                  python3 build_kernel.py --target m31 --oneui"
+  echo "                  (clang, lld and llvm 18 from Ubuntu 24.04's archive, linked into toolchain/bin)"
   echo "dtb/dtb.dtb:    stock DT table from M315FXXS4CXB1 recovery.img (official Samsung firmware)"
   echo "recovery_dtbo:  stock recovery_dtbo from M315FXXS4CXB1 recovery.img (official Samsung firmware)"
   echo "stock-recovery-header.txt: header values of that stock recovery.img (text, made by scripts/bootimg.py)"

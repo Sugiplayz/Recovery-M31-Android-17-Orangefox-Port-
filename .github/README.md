@@ -4,12 +4,14 @@ This repo builds our own OrangeFox recovery for the Samsung Galaxy M31 (SM-M315F
 piece of a self-made One UI 9 port. The build runs on GitHub's machines because the OrangeFox source alone holds
 about 62 GB of files (measured 2026-12-09), more than the PC has free.
 
+> **Not tested on a phone yet.** Builds from this repo are for the project's own testing. Don't flash them.
+
 ## What is in this repo, and what is not
 
 | Path | What it is |
 |---|---|
 | `recovery/device_samsung_m31/` | The device tree. Every value comes from the official M315FXXS4CXB1 firmware or our kernel source; its `README.md` says where. |
-| `…/prebuilt/Image` | Our own kernel (Linux 4.14 "Something New" + Android 17 support), built from source. |
+| `…/prebuilt/Image` | Our own kernel (Linux 4.14 "Something New" + Android 17 support), built from source: At30c's public branch plus our two commits, which are in `…/prebuilt/kernel-patches/`. `…/prebuilt/PROVENANCE.txt` names the exact upstream commit and how to rebuild the Image. |
 | `…/prebuilt/dtb/dtb.dtb`, `…/prebuilt/recovery_dtbo` | The stock CXB1 device-tree tables, unchanged. They are the same on every M31 and contain nothing phone-specific. |
 | `…/prebuilt/SHA256SUMS` | Checked before every build and pack. |
 | `scripts/` | The build and check scripts only (table below). |
@@ -68,6 +70,8 @@ GitHub's standard Linux machines (2026), according to GitHub's docs and its runn
 | CPUs / RAM | 2 / 8 GB | 4 / 16 GB |
 | Disk | one 75 GB disk | one 150 GB disk |
 | Build minutes | about 2,000 a month free | free, no monthly limit |
+
+This repo is public since run 2, so it builds on the bigger machine.
 
 Run 1 (private) failed because a plain `repo sync` needs room for the checkout (about 62 GB) and its git data
 (about 23 GB) at the same time, on a 35 GB volume. Since run 2:

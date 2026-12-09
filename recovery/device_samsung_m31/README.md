@@ -36,6 +36,8 @@ Android 14+ encrypted data, which TWRP 3.7.1 and fox_12.1 can't do.
 - `recovery/root/`: our init scripts (UFS links, Samsung EFS directories, USB adb + MTP), fstab, `twrp.flags`.
 - `prebuilt/`: **our kernel** Image + the stock CXB1 DT tables (`SHA256SUMS`, `PROVENANCE.txt`), and
   `stock-recovery-header.txt`, the stock header values that `44-pack-recovery.sh` checks the result against.
+  `kernel-patches/` holds our two kernel commits; with At30c's public commit named in `PROVENANCE.txt` they are
+  the Image's complete source.
 - `crypto/`: decryption facts and plan. Switched off (`M31_RECOVERY_CRYPTO=true` stops the build with an error).
 
 ## Safety choices

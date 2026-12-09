@@ -1,0 +1,37 @@
+From 9654a3e3a64b391dfd0fb05eeabe98418f1866ee Mon Sep 17 00:00:00 2001
+From: m31-port <m31-port@localhost>
+Date: Tue, 8 Dec 2026 15:51:09 +0000
+Subject: [PATCH 2/2] m31: build without KernelSU by default (SUSFS needs
+ path_umount, not in this tree yet)
+
+---
+ AnyKernel3                                  | 2 +-
+ KernelSU                                    | 2 +-
+ arch/arm64/configs/exynos9611-m31_defconfig | 3 +++
+ 3 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/AnyKernel3 b/AnyKernel3
+index 3b301bf1b..0a8d9afda 160000
+--- a/AnyKernel3
++++ b/AnyKernel3
+@@ -1 +1 @@
+-Subproject commit 3b301bf1b2a041ea33adfcc4cf9e84e07ae7676d
++Subproject commit 0a8d9afda8c6a8ef15eb935d98d7bee45dd80977
+diff --git a/KernelSU b/KernelSU
+index 04c26fd92..c46f9d23d 160000
+--- a/KernelSU
++++ b/KernelSU
+@@ -1 +1 @@
+-Subproject commit 04c26fd92204e08be1fdb6b31c73d0ef604eb7d2
++Subproject commit c46f9d23d7b0a1ae4d24917b846748e7f59a885c
+diff --git a/arch/arm64/configs/exynos9611-m31_defconfig b/arch/arm64/configs/exynos9611-m31_defconfig
+index 4be1a1b94..4fc4abb1a 100755
+--- a/arch/arm64/configs/exynos9611-m31_defconfig
++++ b/arch/arm64/configs/exynos9611-m31_defconfig
+@@ -5917,3 +5917,6 @@ CONFIG_ARCH_HAS_SG_CHAIN=y
+ CONFIG_SBITMAP=y
+ # CONFIG_STRING_SELFTEST is not set
+ CONFIG_FPSIMD_CORRUPTION_DETECT=y
++# Root (KernelSU/SUSFS) added later via ksu.config, after a path_umount backport
++# CONFIG_KSU is not set
++# CONFIG_KSU_SUSFS is not set
