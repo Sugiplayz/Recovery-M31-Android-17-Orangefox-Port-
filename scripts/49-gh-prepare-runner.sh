@@ -14,14 +14,21 @@
 # abi-dumps 4), plus about 23 GB of git data that 50-sync-fox.sh drops as it goes. zstd stores the checkout in
 # about 24 GB; with the build output the volume peaks at about 35 GB.
 #
-# Environment: SWAP_GB (12 on machines with under 12 GB RAM, else 8), ROOT_RESERVE_GB (5: left free on / for the
-# runner, apt, logs and the compiler-cache archive), COMPRESS (btrfs compression, zstd:3), MIN_BTRFS_GB (38),
-# MIN_EXT4_GB (100), REPORT_DIR (write runner-disk.txt there).
+# Memory: Soong's analysis of the whole tree needs about as much as the 16 GB machine has (soong_ui itself warns at
+# 16 GB and below). Run 3 ran out about 16 minutes into the build. So: 24 GB of swap on that machine, and zswap,
+# which keeps swapped-out pages compressed in RAM and writes only the coldest to the swap file. Soong's analysis
+# program is written in Go and touches its whole heap at every garbage collection: from a plain swap file, that
+# means waiting on the disk for page after page.
+#
+# Environment: SWAP_GB (12 on machines with under 12 GB RAM, else 24), ZSWAP_POOL_PCT (35: the most RAM zswap
+# may use), ROOT_RESERVE_GB (5: left free on / for the runner, apt, logs and the compiler-cache archive), COMPRESS
+# (btrfs compression, zstd:3), MIN_BTRFS_GB (38), MIN_EXT4_GB (100), REPORT_DIR (write runner-disk.txt there).
 set -euo pipefail
 MNT=${1:?mount point, e.g. /fox}
 GiB=$((1024 * 1024 * 1024))
 ram_gb=$(awk '/^MemTotal:/ {printf "%d", $2 / 1048576 + 0.5}' /proc/meminfo)
-SWAP_GB=${SWAP_GB:-$([ "$ram_gb" -lt 12 ] && echo 12 || echo 8)}
+SWAP_GB=${SWAP_GB:-$([ "$ram_gb" -lt 12 ] && echo 12 || echo 24)}
+ZSWAP_SYS=${ZSWAP_SYS:-/sys/module/zswap/parameters}
 ROOT_RESERVE_GB=${ROOT_RESERVE_GB:-5}
 COMPRESS=${COMPRESS:-zstd:3}
 MIN_BTRFS_GB=${MIN_BTRFS_GB:-38}
@@ -71,6 +78,20 @@ sudo fallocate -l "${SWAP_GB}G" "$SWAPF"
 sudo chmod 600 "$SWAPF"
 sudo mkswap -q "$SWAPF"
 sudo swapon "$SWAPF"
+# zswap in front of it (see the top). Built into Ubuntu's kernels, off by default; skipped if this kernel lacks it.
+zswap_on() {
+  [ -e "$ZSWAP_SYS/enabled" ] || { echo "zswap: not in this kernel, plain swap only"; return 0; }
+  local c
+  for c in zstd lz4 lzo-rle lzo; do
+    echo "$c" | sudo tee "$ZSWAP_SYS/compressor" > /dev/null 2>&1 && [ "$(cat "$ZSWAP_SYS/compressor")" = "$c" ] && break
+  done
+  echo zsmalloc | sudo tee "$ZSWAP_SYS/zpool" > /dev/null 2>&1
+  echo "${ZSWAP_POOL_PCT:-35}" | sudo tee "$ZSWAP_SYS/max_pool_percent" > /dev/null 2>&1
+  echo Y | sudo tee "$ZSWAP_SYS/enabled" > /dev/null 2>&1
+  echo "zswap: enabled=$(cat "$ZSWAP_SYS/enabled") compressor=$(cat "$ZSWAP_SYS/compressor") zpool=$(cat "$ZSWAP_SYS/zpool" 2>/dev/null) max_pool_percent=$(cat "$ZSWAP_SYS/max_pool_percent")"
+}
+zswap_on || echo "zswap: could not be set up, plain swap only"   # (|| also keeps a failure inside from ending the script)
+swapon --show
 
 # 3. one build volume over the free space of every disk
 files=()
@@ -109,7 +130,11 @@ sudo chown "$(id -u):$(id -g)" "$MNT"
 show "build volume at $MNT ($fs)"
 df -h "$MNT"
 vol_gb=$(df --output=size -BG "$MNT" | tail -1 | tr -dc 0-9)
-[ -n "$REPORT_DIR" ] && { echo "--- build volume: $fs, ${vol_gb} GB, $(findmnt -n -o OPTIONS "$MNT")"; } >> "$REPORT_DIR/runner-disk.txt"
+if [ -n "$REPORT_DIR" ]; then
+  { echo "--- build volume: $fs, ${vol_gb} GB, $(findmnt -n -o OPTIONS "$MNT")"
+    echo "--- swap:"; swapon --show; grep -H . "$ZSWAP_SYS"/* 2>/dev/null || echo "(no zswap)"
+  } >> "$REPORT_DIR/runner-disk.txt"
+fi
 if [ "$vol_gb" -lt "$min" ]; then
   echo "::error::the build volume is ${vol_gb} GB ($fs); the OrangeFox source and build need at least ${min} GB on $fs"
   exit 1

@@ -24,9 +24,10 @@ is an allow-list: anything new stays out unless it is added to that list by name
 |---|---|
 | `47-lint-recovery-tree.sh [<fox tree>]` | Fast checks of the tree: syntax, makefiles, init scripts, fstab, `twrp.flags`, personal data, checksums. Runs 48. |
 | `48-fox-makefile-check.sh [<fox tree>]` | Evaluates OrangeFox's own makefiles with our settings, so a wrong or obsolete flag fails in seconds, not an hour into the build. |
-| `49-gh-prepare-runner.sh <mount>` | GitHub machine only: installs build tools, frees disk space, adds swap, makes one btrfs volume with zstd compression from the free space of every disk. |
+| `49-gh-prepare-runner.sh <mount>` | GitHub machine only: installs build tools, frees disk space, adds swap with zswap in front of it, makes one btrfs volume with zstd compression from the free space of every disk. |
 | `50-sync-fox.sh <dir> <branch> [<reports>]` | Downloads the OrangeFox source a few projects at a time and drops each project's git data right after its checkout (the build never needs it), recording every revision first. |
-| `46-build-recovery.sh <fox tree>` | `lunch twrp_m31-bp2a-eng`, `m adbd recoveryimage`, then runs 44. |
+| `46-build-recovery.sh <fox tree>` | `lunch twrp_m31-bp2a-eng`, `m adbd recoveryimage` (on GitHub in a systemd scope of its own, see below), then runs 44. |
+| `52-gh-resource-monitor.sh <log> <tsv>` | Runs beside the build (46 starts it): memory, swap, disk and build phase every 15 s into `resources.tsv`; on GitHub also notes on the run page (below). |
 | `44-pack-recovery.sh <recovery.img>` | Repacks with the exact stock header values and the smallest LZMA/XZ ramdisk, then checks everything (below). |
 | `45-recovery-prebuilts.sh` | PC only: refreshes `prebuilt/` from our kernel build and the stock firmware. |
 | `51-fox-lunch-check.sh [<dir>]` | PC only, before every push: runs the real `lunch` (46 with `LUNCH_ONLY=1`, the build step's settings) on a partial fox_16.0 tree of about 2.6 GB. It catches device-config mistakes in a few minutes; run 2 failed on one 40 minutes in. |
@@ -54,11 +55,14 @@ untick "Use the compiler cache" there.
 7. Save the compiler cache, even after a failed build, then upload:
    - **`recovery-m31-run<N>`**: `recovery-m31.img` and its `.sha256`;
    - **`logs-run<N>`**: every step's output (`lint`, `prepare`, `sync`, `makefile-check`, `build-step`, `lunch`,
-     `build-*`, `pack`), the build system's own logs (`fox-*.log`), CPU check, ramdisk file list, disk/memory and
-     source-size reports, source revisions.
+     `build-*`, `pack`), the build system's own logs (`fox-*.log`), memory/swap/disk every 15 s during the build
+     (`resources.tsv`), CPU check, ramdisk file list, disk/memory and source-size reports, source revisions.
 
-   A failure in lunch, the build or the repack also shows as an error note on the run page, with the error lines.
-   GitHub's API serves those notes without signing in; the full job log needs a signed-in account.
+   The run page also gets notes (annotations), which GitHub's API serves without signing in; the full job log needs
+   a signed-in account, and a machine that dies uploads no logs at all. During the build: where it runs (its own
+   systemd scope), progress after 10 minutes and then every 30 (phase, free RAM, swap, biggest process, free disk),
+   a warning when memory or disk runs low, an error for each process the kernel kills for lack of memory, and a
+   summary at the end. A failure in lunch, the build or the repack shows as an error note with the error lines.
 
    Artifacts are kept for 7 days.
 
@@ -82,11 +86,21 @@ Run 1 (private) failed because a plain `repo sync` needs room for the checkout (
 (about 23 GB) at the same time, on a 35 GB volume. Since run 2:
 - the volume is btrfs with zstd compression, so the checkout takes about 24 GB;
 - 50 drops each project's git data right after its checkout;
-- the swap file is 12 GB on machines with under 12 GB RAM, otherwise 8 GB;
 - 49 stops at once if the volume can't be big enough.
 
-The expected peak is about 35 GB of a roughly 44 GB volume on a private machine. On a private machine, the 8 GB
-of RAM is the remaining risk for Android 16's build analysis; the 12 GB swap file covers it, slowly.
+The expected peak is about 35 GB of a roughly 44 GB volume on a private machine.
+
+Run 3 (public) got through the download and then lost the whole machine about 16 minutes into the build: exit
+code 143, every later step skipped, no logs. That is what happens when the kernel kills a process for lack of
+memory. GitHub's runner is a systemd service, and systemd's default for a service is `OOMPolicy=stop`: when any
+process of the service is killed that way, systemd stops all of it, the runner included (reproduced on systemd
+255). Soong's analysis of the whole tree needs about as much memory as the machine has; soong_ui itself warns at
+16 GB and below. Since run 4:
+- 46 moves the build into a systemd scope of its own with `OOMPolicy=continue`, so a process killed for lack of
+  memory only fails the build, which then reports and uploads its logs like any other failure;
+- the swap file is 24 GB on machines with 12 GB of RAM or more (12 GB below that), with zswap in front of it:
+  swapped-out pages stay compressed in RAM, and only the coldest go to the disk;
+- 52 records memory, swap and disk during the build and writes the notes described above.
 
 Other limits: artifacts are kept for 7 days. Private repos get 500 MB of artifact storage, and one run's image plus
 logs is about 50 MB. The compiler cache lives in the separate Actions cache, which holds up to 10 GB per repo.

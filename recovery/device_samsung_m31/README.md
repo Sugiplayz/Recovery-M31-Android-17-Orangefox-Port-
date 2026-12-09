@@ -54,9 +54,10 @@ scripts/47-lint-recovery-tree.sh [<fox tree>] # PC checks of this tree (runs 48 
 scripts/48-fox-makefile-check.sh [<fox tree>] # OrangeFox's own makefiles evaluated with our settings
 scripts/51-fox-lunch-check.sh [<dir>]         # the real lunch on a partial fox_16.0 tree (PC, before a push)
 scripts/45-recovery-prebuilts.sh              # our kernel + stock DT tables into prebuilt/ (PC only)
-scripts/46-build-recovery.sh <fox_16.0 tree>  # lunch twrp_m31-bp2a-eng, m adbd recoveryimage, then:
+scripts/46-build-recovery.sh <fox_16.0 tree>  # lunch twrp_m31-bp2a-eng, m adbd recoveryimage (52 beside it), then:
 scripts/44-pack-recovery.sh <recovery.img>    # repack with exact stock header, smallest of lzma/xz, all checks
-scripts/49-gh-prepare-runner.sh /fox          # GitHub machine only: tools, swap, compressed btrfs volume
+scripts/52-gh-resource-monitor.sh <log> <tsv> # memory/swap/disk during the build; notes on the GitHub run page
+scripts/49-gh-prepare-runner.sh /fox          # GitHub machine only: tools, swap + zswap, compressed btrfs volume
 scripts/50-sync-fox.sh /fox/src fox_16.0 out  # download, dropping each project's git data after checkout
 ```
 On GitHub every push to `main` that touches this tree, the scripts or the workflow runs: lint → prepare the

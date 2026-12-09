@@ -112,7 +112,9 @@ jobs:
             if [ -f "$f" ]; then tail -c 5M "$f" > "out/fox-$(basename "$f")"; fi
           done
           {
-            df -h / /fox; free -h; swapon --show
+            df -h / /fox; free -h; swapon --show; grep -E '^(Zswap|Zswapped):' /proc/meminfo
+            echo "--- processes the kernel killed for lack of memory:"
+            sudo dmesg | grep -aE 'Killed process|invoked oom-killer' | tail -20 || echo "(none)"
             if [ "$(findmnt -n -o FSTYPE /fox 2>/dev/null)" = btrfs ]; then
               sudo btrfs filesystem usage -g /fox; sudo compsize -x /fox | head -8
             fi
