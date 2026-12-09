@@ -19,3 +19,4 @@
 !/scripts/47-lint-recovery-tree.sh
 !/scripts/48-fox-makefile-check.sh
 !/scripts/49-gh-prepare-runner.sh
+!/scripts/50-sync-fox.sh

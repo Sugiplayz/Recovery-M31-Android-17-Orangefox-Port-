@@ -1,6 +1,7 @@
 # Build our own M31 recovery on GitHub's machines: OrangeFox fox_16.0 source + our device tree
 # (recovery/device_samsung_m31), repacked with the exact stock header and checked by scripts/44-pack-recovery.sh.
 # Nothing big lands on the PC; the result is a ~48 MB recovery image to download from the run's page.
+# Every step writes its output to out/*.log, which is uploaded as logs-run<N> even when something fails.
 name: Build M31 recovery
 
 on:
@@ -28,11 +29,14 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
+    defaults:
+      run:
+        shell: bash     # = bash -eo pipefail: "cmd | tee log" fails when cmd fails
     env:
       FOX_BRANCH: fox_16.0
       FOX_DIR: /fox/src
       CCACHE_DIR: /fox/ccache
-      CCACHE_MAXSIZE: 6G
+      CCACHE_MAXSIZE: 3G
       CCACHE_COMPRESS: 'true'
       CCACHE_ON: ${{ (github.event_name != 'workflow_dispatch' || inputs.ccache) && '1' || '0' }}
     steps:
@@ -43,11 +47,17 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Check the tree (fast, before downloading anything)
-        run: bash scripts/47-lint-recovery-tree.sh
+        run: |
+          mkdir -p out
+          bash scripts/47-lint-recovery-tree.sh 2>&1 | tee out/lint.log
 
       - name: Prepare the machine (disk space, swap, build tools)
-        run: bash scripts/49-gh-prepare-runner.sh /fox
+        run: REPORT_DIR="$GITHUB_WORKSPACE/out" bash scripts/49-gh-prepare-runner.sh /fox 2>&1 | tee out/prepare.log
 
+      - name: Download the OrangeFox fox_16.0 source
+        run: bash scripts/50-sync-fox.sh "$FOX_DIR" "$FOX_BRANCH" "$GITHUB_WORKSPACE/out" 2>&1 | tee out/sync.log
+
+      # after the download, so the cache's space isn't needed while the source arrives
       - name: Restore the compiler cache
         if: env.CCACHE_ON == '1'
         uses: actions/cache/restore@v6
@@ -56,23 +66,8 @@ jobs:
           key: ccache-fox16-m31-${{ github.run_id }}
           restore-keys: ccache-fox16-m31-
 
-      - name: Download the OrangeFox fox_16.0 source
-        run: |
-          mkdir -p "$FOX_DIR" && cd "$FOX_DIR"
-          # Same commands as OrangeFox's own sync script (orangefox_sync.sh, branch 16.0), plus retries.
-          repo init --depth=1 --no-clone-bundle -u https://gitlab.com/OrangeFox/Manifest.git -b "$FOX_BRANCH"
-          ok=0
-          for attempt in 1 2 3 4; do
-            if repo sync -c -j4 --no-clone-bundle --no-tags --force-sync --retry-fetches=3; then ok=1; break; fi
-            echo "sync attempt $attempt failed; retrying in 90 s"; sleep 90
-          done
-          [ "$ok" = 1 ] || { echo "::error::OrangeFox source download failed 4 times"; exit 1; }
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          repo manifest -r -o "$GITHUB_WORKSPACE/out/manifest-pinned.xml"
-          df -h /fox
-
       - name: Check OrangeFox's makefiles with our settings
-        run: bash scripts/48-fox-makefile-check.sh "$FOX_DIR"
+        run: bash scripts/48-fox-makefile-check.sh "$FOX_DIR" 2>&1 | tee out/makefile-check.log
 
       - name: Build and pack the recovery
         timeout-minutes: 345
@@ -80,12 +75,14 @@ jobs:
           LOG_DIR: ${{ github.workspace }}/out
           OUT_IMG: ${{ github.workspace }}/out/recovery-m31.img
           PACK_WORK: /fox/pack
-          MIN_FREE_GB: '20'
+          MIN_FREE_GB: '12'
         run: |
           elapsed=$(( ($(date +%s) - JOB_START) / 60 ))
           budget=$(( 340 - elapsed ))     # leave ~15 min to save the cache and upload
           echo "time for the build: $budget min (job started $elapsed min ago); $(nproc) CPUs"
           [ "$budget" -ge 30 ] || { echo "::error::not enough time left for a build"; exit 1; }
+          # the source is stored at zstd:3; compile output gets the lighter zstd:1 (less CPU, still about 2x)
+          if [ "$(findmnt -n -o FSTYPE /fox)" = btrfs ]; then sudo mount -o remount,compress-force=zstd:1 /fox; fi
           export JOBS=$(( $(nproc) + 1 ))
           if [ "$CCACHE_ON" = 1 ]; then export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache; ccache -z > /dev/null; fi
           set +e
@@ -110,7 +107,14 @@ jobs:
         run: |
           mkdir -p out
           cp /fox/pack/cpu.tsv /fox/pack/cpu.log /fox/pack/ramdisk-files.tsv out/ 2>/dev/null || true
-          { df -h / /mnt /fox; free -h; } > out/disk-and-memory.txt 2>&1 || true
+          {
+            df -h / /mnt /fox; free -h; swapon --show
+            if [ "$(findmnt -n -o FSTYPE /fox 2>/dev/null)" = btrfs ]; then
+              sudo btrfs filesystem usage -g /fox; sudo compsize -x /fox | head -8
+            fi
+            echo "--- /fox, apparent size (GB):"
+            du -s --apparent-size -BG /fox/* /fox/src/out
+          } > out/disk-and-memory.txt 2>&1 || true
 
       - name: Upload the recovery image
         uses: actions/upload-artifact@v7

@@ -1,5 +1,7 @@
 Image:          our kernel, Linux version 4.14.355-openela-SN 1.3.0 Cross 
-                source https://github.com/At30c/android_kernel_samsung_universal9611.git branch m31-oneui9 commit 9654a3e3a
+                source https://github.com/At30c/android_kernel_samsung_universal9611.git branch m21s-oneui9-android17 at 9bf2538ee080
+                + our commit 996e2a309: CONFIG_NET_ACT_BPF=y in arch/arm64/configs/exynos9611-m31_defconfig
+                + our commit 9654a3e3a: build_kernel.py builds without KernelSU by default (no path_umount in this tree yet)
                 built 2026-12-08 16:25 by scripts/20-kernel-build.sh
 dtb/dtb.dtb:    stock DT table from M315FXXS4CXB1 recovery.img (official Samsung firmware)
 recovery_dtbo:  stock recovery_dtbo from M315FXXS4CXB1 recovery.img (official Samsung firmware)

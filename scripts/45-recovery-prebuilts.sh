@@ -28,7 +28,10 @@ cd $T
 sha256sum Image dtb/dtb.dtb recovery_dtbo stock-recovery-header.txt > SHA256SUMS
 {
   echo "Image:          our kernel, $(strings Image | grep -m1 'Linux version' | cut -d'(' -f1)"
-  echo "                source $(git -C $KSRC remote get-url at30c 2>/dev/null) branch $(git -C $KSRC rev-parse --abbrev-ref HEAD) commit $(git -C $KSRC rev-parse --short HEAD)"
+  # upstream = At30c's public branch; our own commits on top are listed one by one (the GPL source of the Image)
+  UP=refs/remotes/at30c/m21s-oneui9-android17
+  echo "                source $(git -C $KSRC remote get-url at30c 2>/dev/null) branch ${UP##*/} at $(git -C $KSRC rev-parse --short=12 "$(git -C $KSRC merge-base $UP HEAD)")"
+  git -C $KSRC log --reverse --format='                + our commit %h: %s' $UP..HEAD
   echo "                built $(date -r $K '+%Y-%m-%d %H:%M') by scripts/20-kernel-build.sh"
   echo "dtb/dtb.dtb:    stock DT table from M315FXXS4CXB1 recovery.img (official Samsung firmware)"
   echo "recovery_dtbo:  stock recovery_dtbo from M315FXXS4CXB1 recovery.img (official Samsung firmware)"

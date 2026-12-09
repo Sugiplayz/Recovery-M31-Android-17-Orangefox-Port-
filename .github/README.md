@@ -1,8 +1,8 @@
 # Galaxy M31 recovery (OrangeFox fox_16.0): build repo
 
 This repo builds our own OrangeFox recovery for the Samsung Galaxy M31 (SM-M315F, Exynos 9611). It is the first
-piece of a self-made One UI 9 port. The build runs on GitHub's machines because the OrangeFox source and build
-need about 70–90 GB of disk, more than the PC has free.
+piece of a self-made One UI 9 port. The build runs on GitHub's machines because the OrangeFox source alone holds
+about 62 GB of files (measured 2026-12-09), more than the PC has free.
 
 ## What is in this repo, and what is not
 
@@ -22,7 +22,8 @@ is an allow-list: anything new stays out unless it is added to that list by name
 |---|---|
 | `47-lint-recovery-tree.sh [<fox tree>]` | Fast checks of the tree: syntax, makefiles, init scripts, fstab, `twrp.flags`, personal data, checksums. Runs 48. |
 | `48-fox-makefile-check.sh [<fox tree>]` | Evaluates OrangeFox's own makefiles with our settings, so a wrong or obsolete flag fails in seconds, not an hour into the build. |
-| `49-gh-prepare-runner.sh <mount>` | GitHub machine only: installs build tools, frees disk space, adds 16 GB swap, joins both disks into one volume. |
+| `49-gh-prepare-runner.sh <mount>` | GitHub machine only: installs build tools, frees disk space, adds swap, makes one btrfs volume with zstd compression from the free space of every disk. |
+| `50-sync-fox.sh <dir> <branch> [<reports>]` | Downloads the OrangeFox source a few projects at a time and drops each project's git data right after its checkout (the build never needs it), recording every revision first. |
 | `46-build-recovery.sh <fox tree>` | `lunch twrp_m31-bp2a-eng`, `m adbd recoveryimage`, then runs 44. |
 | `44-pack-recovery.sh <recovery.img>` | Repacks with the exact stock header values and the smallest LZMA/XZ ramdisk, then checks everything (below). |
 | `45-recovery-prebuilts.sh` | PC only: refreshes `prebuilt/` from our kernel build and the stock firmware. |
@@ -36,9 +37,10 @@ untick "Use the compiler cache" there.
 
 1. Lint the tree (47). This takes seconds and stops bad input before anything is downloaded.
 2. Prepare the machine (49).
-3. Restore the compiler cache from the last run.
-4. Download the OrangeFox fox_16.0 source, with up to 4 tries. The exact source revisions are saved as
-   `manifest-pinned.xml`.
+3. Download the OrangeFox fox_16.0 source (50). It stops at once if the disk fills up and retries network
+   failures. The exact source revisions are saved as `source-revisions.txt`, the sizes as `source-size.txt`.
+4. Restore the compiler cache from the last run. This comes after the download, so the cache doesn't take space
+   the source needs.
 5. Check OrangeFox's makefiles against the downloaded source (48).
 6. Build (46) and pack (44). 44 refuses the image if any of these fail:
    - the ramdisk is over 15.5 MiB (the M31 bootloader's limit);
@@ -48,20 +50,37 @@ untick "Use the compiler cache" there.
    - the parts in the image differ from what went in.
 7. Save the compiler cache, even after a failed build, then upload:
    - **`recovery-m31-run<N>`**: `recovery-m31.img` and its `.sha256`;
-   - **`logs-run<N>`**: build log, CPU check, ramdisk file list, disk/memory report and the pinned manifest.
+   - **`logs-run<N>`**: every step's output (`lint`, `prepare`, `sync`, `makefile-check`, `build-*.log`), CPU
+     check, ramdisk file list, disk/memory and source-size reports, source revisions.
 
    Artifacts are kept for 7 days.
 
-The first run takes about 3–5 hours: downloading the source plus a full build on 2 CPUs. Later runs reuse the
+The first run takes about 3–5 hours on a private machine (2 CPUs), less on a public one. Later runs reuse the
 compiler cache. The build stops itself at about 5 h 40 min so that the cache is still saved. Running it again
 then continues faster.
 
-## Limits of a free private repo (check Settings → Billing and plans)
+## The machine, and how the build fits on it
 
-- About 2,000 build minutes a month. One full build uses up to about 355.
-- 500 MB of artifact storage. One run's image plus logs is about 50 MB and is kept for 7 days.
-- The compiler cache lives in the separate Actions cache, which holds up to 10 GB per repo.
-- Machines for private repos have 2 CPUs and 7 GB RAM; the build adds 16 GB of swap.
+GitHub's standard Linux machines (2026), according to GitHub's docs and its runner-images maintainers:
+
+| | Private repo | Public repo |
+|---|---|---|
+| CPUs / RAM | 2 / 8 GB | 4 / 16 GB |
+| Disk | one 75 GB disk | one 150 GB disk |
+| Build minutes | about 2,000 a month free | free, no monthly limit |
+
+Run 1 (private) failed because a plain `repo sync` needs room for the checkout (about 62 GB) and its git data
+(about 23 GB) at the same time, on a 35 GB volume. Since run 2:
+- the volume is btrfs with zstd compression, so the checkout takes about 24 GB;
+- 50 drops each project's git data right after its checkout;
+- the swap file is 12 GB on machines with under 12 GB RAM, otherwise 8 GB;
+- 49 stops at once if the volume can't be big enough.
+
+The expected peak is about 35 GB of a roughly 44 GB volume on a private machine. On a private machine, the 8 GB
+of RAM is the remaining risk for Android 16's build analysis; the 12 GB swap file covers it, slowly.
+
+Other limits: artifacts are kept for 7 days. Private repos get 500 MB of artifact storage, and one run's image plus
+logs is about 50 MB. The compiler cache lives in the separate Actions cache, which holds up to 10 GB per repo.
 
 ## Safety
 

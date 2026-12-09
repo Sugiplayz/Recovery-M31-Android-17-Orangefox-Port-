@@ -53,10 +53,12 @@ scripts/48-fox-makefile-check.sh [<fox tree>] # OrangeFox's own makefiles evalua
 scripts/45-recovery-prebuilts.sh              # our kernel + stock DT tables into prebuilt/ (PC only)
 scripts/46-build-recovery.sh <fox_16.0 tree>  # lunch twrp_m31-bp2a-eng, m adbd recoveryimage, then:
 scripts/44-pack-recovery.sh <recovery.img>    # repack with exact stock header, smallest of lzma/xz, all checks
-scripts/49-gh-prepare-runner.sh /fox          # GitHub machine only: disk space, swap, build tools
+scripts/49-gh-prepare-runner.sh /fox          # GitHub machine only: tools, swap, compressed btrfs volume
+scripts/50-sync-fox.sh /fox/src fox_16.0 out  # download, dropping each project's git data after checkout
 ```
 On GitHub every push to `main` that touches this tree, the scripts or the workflow runs: lint → prepare the
 machine → download fox_16.0 → makefile check against the real source → build → pack and check → upload.
+The source holds about 62 GB of files (measured 2026-12-09); see `.github/README.md` for how it fits.
 
 `47-lint-recovery-tree.sh` passes (2026-12-08): shell and Python syntax, vendorsetup.sh inert for other
 devices, makefiles parse, init keywords, fstab and `twrp.flags` fields (quoted names with spaces allowed, as
