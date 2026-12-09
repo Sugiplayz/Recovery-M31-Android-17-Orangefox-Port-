@@ -52,6 +52,7 @@ Android 14+ encrypted data, which TWRP 3.7.1 and fox_12.1 can't do.
 ```
 scripts/47-lint-recovery-tree.sh [<fox tree>] # PC checks of this tree (runs 48 too)
 scripts/48-fox-makefile-check.sh [<fox tree>] # OrangeFox's own makefiles evaluated with our settings
+scripts/51-fox-lunch-check.sh [<dir>]         # the real lunch on a partial fox_16.0 tree (PC, before a push)
 scripts/45-recovery-prebuilts.sh              # our kernel + stock DT tables into prebuilt/ (PC only)
 scripts/46-build-recovery.sh <fox_16.0 tree>  # lunch twrp_m31-bp2a-eng, m adbd recoveryimage, then:
 scripts/44-pack-recovery.sh <recovery.img>    # repack with exact stock header, smallest of lzma/xz, all checks

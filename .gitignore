@@ -20,3 +20,4 @@
 !/scripts/48-fox-makefile-check.sh
 !/scripts/49-gh-prepare-runner.sh
 !/scripts/50-sync-fox.sh
+!/scripts/51-fox-lunch-check.sh

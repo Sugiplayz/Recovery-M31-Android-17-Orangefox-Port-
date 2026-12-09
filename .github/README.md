@@ -29,6 +29,7 @@ is an allow-list: anything new stays out unless it is added to that list by name
 | `46-build-recovery.sh <fox tree>` | `lunch twrp_m31-bp2a-eng`, `m adbd recoveryimage`, then runs 44. |
 | `44-pack-recovery.sh <recovery.img>` | Repacks with the exact stock header values and the smallest LZMA/XZ ramdisk, then checks everything (below). |
 | `45-recovery-prebuilts.sh` | PC only: refreshes `prebuilt/` from our kernel build and the stock firmware. |
+| `51-fox-lunch-check.sh [<dir>]` | PC only, before every push: runs the real `lunch` (46 with `LUNCH_ONLY=1`, the build step's settings) on a partial fox_16.0 tree of about 2.6 GB. It catches device-config mistakes in a few minutes; run 2 failed on one 40 minutes in. |
 | `bootimg.py`, `dtimg.py`, `10-cpu-check.py` | Boot image reader, Samsung DT-table tool, ARMv8.0 instruction check. Standard library only. |
 
 ## How a build runs
@@ -52,8 +53,12 @@ untick "Use the compiler cache" there.
    - the parts in the image differ from what went in.
 7. Save the compiler cache, even after a failed build, then upload:
    - **`recovery-m31-run<N>`**: `recovery-m31.img` and its `.sha256`;
-   - **`logs-run<N>`**: every step's output (`lint`, `prepare`, `sync`, `makefile-check`, `build-*.log`), CPU
-     check, ramdisk file list, disk/memory and source-size reports, source revisions.
+   - **`logs-run<N>`**: every step's output (`lint`, `prepare`, `sync`, `makefile-check`, `build-step`, `lunch`,
+     `build-*`, `pack`), the build system's own logs (`fox-*.log`), CPU check, ramdisk file list, disk/memory and
+     source-size reports, source revisions.
+
+   A failure in lunch, the build or the repack also shows as an error note on the run page, with the error lines.
+   GitHub's API serves those notes without signing in; the full job log needs a signed-in account.
 
    Artifacts are kept for 7 days.
 

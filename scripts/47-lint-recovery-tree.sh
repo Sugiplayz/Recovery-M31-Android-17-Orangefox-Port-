@@ -11,7 +11,7 @@ S=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 T=$(cd "$S/../recovery/device_samsung_m31" && pwd)
 rc=0
 for f in "$T/vendorsetup.sh" "$S/44-pack-recovery.sh" "$S/45-recovery-prebuilts.sh" "$S/46-build-recovery.sh" \
-         "$S/48-fox-makefile-check.sh" "$S/49-gh-prepare-runner.sh" "$S/50-sync-fox.sh"; do
+         "$S/48-fox-makefile-check.sh" "$S/49-gh-prepare-runner.sh" "$S/50-sync-fox.sh" "$S/51-fox-lunch-check.sh"; do
   [ -f "$f" ] || continue
   bash -n "$f" && echo "shell syntax ok: $(basename "$f")" || rc=1; done
 for f in "$S/bootimg.py" "$S/10-cpu-check.py" "$S/dtimg.py"; do

@@ -90,9 +90,9 @@ TARGET_USERIMAGES_USE_F2FS := true
 BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := f2fs
 BOARD_HAS_LARGE_FILESYSTEM := true
 TARGET_COPY_OUT_VENDOR := vendor
-TARGET_COPY_OUT_PRODUCT := product
-TARGET_COPY_OUT_SYSTEM_EXT := system_ext
-TARGET_COPY_OUT_ODM := odm
+# No TARGET_COPY_OUT_PRODUCT / _SYSTEM_EXT / _ODM: Android 16 then demands a filesystem type to build those
+# images (build/make/core/board_config.mk: check_image_config), and a recovery build makes none of them. The
+# recovery still mounts all five logical partitions from twrp.flags. (Run 2 stopped in lunch on exactly this.)
 
 # ---------------------------------------------------------------------------------------------------------
 # Recovery

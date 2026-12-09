@@ -86,8 +86,8 @@ jobs:
           export JOBS=$(( $(nproc) + 1 ))
           if [ "$CCACHE_ON" = 1 ]; then export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache; ccache -z > /dev/null; fi
           set +e
-          timeout --kill-after=3m "${budget}m" bash scripts/46-build-recovery.sh "$FOX_DIR"
-          rc=$?
+          timeout --kill-after=3m "${budget}m" bash scripts/46-build-recovery.sh "$FOX_DIR" 2>&1 | tee out/build-step.log
+          rc=${PIPESTATUS[0]}
           set -e
           if [ "$CCACHE_ON" = 1 ]; then ccache -s | head -20 || true; fi
           if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
@@ -107,13 +107,20 @@ jobs:
         run: |
           mkdir -p out
           cp /fox/pack/cpu.tsv /fox/pack/cpu.log /fox/pack/ramdisk-files.tsv out/ 2>/dev/null || true
+          # the build system's own logs (soong.log, error.log; "dumpvars-" ones come from lunch), last 5 MB of each
+          for f in "$FOX_DIR"/out/*error.log "$FOX_DIR"/out/*soong.log; do
+            if [ -f "$f" ]; then tail -c 5M "$f" > "out/fox-$(basename "$f")"; fi
+          done
           {
-            df -h / /mnt /fox; free -h; swapon --show
+            df -h / /fox; free -h; swapon --show
             if [ "$(findmnt -n -o FSTYPE /fox 2>/dev/null)" = btrfs ]; then
               sudo btrfs filesystem usage -g /fox; sudo compsize -x /fox | head -8
             fi
-            echo "--- /fox, apparent size (GB):"
-            du -s --apparent-size -BG /fox/* /fox/src/out
+            echo "--- apparent size (GB), each folder on its own (du counts a folder once per call):"
+            for d in /fox/ccache /fox/src /fox/src/out /fox/pack; do
+              if [ -e "$d" ]; then du -s --apparent-size -BG "$d"; else echo "-   $d (not there)"; fi
+            done
+            echo "--- $FOX_DIR/out:"; ls -la "$FOX_DIR/out" 2>&1 | head -30
           } > out/disk-and-memory.txt 2>&1 || true
 
       - name: Upload the recovery image
