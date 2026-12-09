@@ -2,7 +2,8 @@
 # Run the real "lunch twrp_m31-bp2a-eng" on the PC, before a push. It works on a partial fox_16.0 tree that holds
 # only what lunch reads (about 2.6 GB, against about 85 GB for the full source download). It catches mistakes in
 # the device config like run 2's in a few minutes, instead of 40 minutes into a GitHub run. It uses
-# 46-build-recovery.sh with the same settings as the GitHub build step, stopping after lunch (LUNCH_ONLY=1).
+# 46-build-recovery.sh with the same settings as the GitHub build step, stopping after lunch (LUNCH_ONLY=1), which
+# includes 46's product-config check (the JSON files the build writes from our config; run 4 died on one).
 #
 #   51-fox-lunch-check.sh [<partial tree dir>]          (default /work/fox-mini)
 #
@@ -47,7 +48,7 @@ LUNCH_ONLY=1 LOG_DIR="$L" OUT_IMG="$L/unused.img" MIN_FREE_GB=1 JOBS=$(( $(nproc
   bash "$S/46-build-recovery.sh" "$T" > "$L/46.out" 2>&1
 rc=$?
 if [ "$rc" = 0 ]; then
-  grep -E '^(PLATFORM_VERSION|TARGET_PRODUCT|TARGET_BUILD_VARIANT|TARGET_ARCH|TARGET_ARCH_VARIANT|TARGET_CPU_VARIANT|BUILD_ID)=|^lunch:' \
+  grep -E '^(PLATFORM_VERSION|TARGET_PRODUCT|TARGET_BUILD_VARIANT|TARGET_ARCH|TARGET_ARCH_VARIANT|TARGET_CPU_VARIANT|BUILD_ID)=|^lunch:|^product config:' \
     "$L/46.out" | sed 's/^/  /'
   echo "lunch check: OK"
 else

@@ -103,7 +103,9 @@ RECOVERY_SDCARD_ON_DATA := true
 
 # Screen: EA8076 AMOLED 1080x2340, Exynos DPU fbdev. Pixel format as used by every 9611 recovery tree.
 TW_THEME := portrait_hdpi
-TARGET_RECOVERY_PIXEL_FORMAT := "ABGR_8888"
+# No quotes: the build copies this value as-is into a JSON file (soong.<product>.extra.variables), where quotes
+# break it (run 4). TWRP's minuitwrp drops quotes anyway, and ro.minui.pixel_format must not have them.
+TARGET_RECOVERY_PIXEL_FORMAT := ABGR_8888
 # Panel driver ea8076_m31: UI range 0..255 (256..365 is outdoor HBM, not used here), default 128.
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel/brightness"
 TW_MAX_BRIGHTNESS := 255

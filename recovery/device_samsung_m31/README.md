@@ -54,7 +54,7 @@ scripts/47-lint-recovery-tree.sh [<fox tree>] # PC checks of this tree (runs 48 
 scripts/48-fox-makefile-check.sh [<fox tree>] # OrangeFox's own makefiles evaluated with our settings
 scripts/51-fox-lunch-check.sh [<dir>]         # the real lunch on a partial fox_16.0 tree (PC, before a push)
 scripts/45-recovery-prebuilts.sh              # our kernel + stock DT tables into prebuilt/ (PC only)
-scripts/46-build-recovery.sh <fox_16.0 tree>  # lunch twrp_m31-bp2a-eng, m adbd recoveryimage (52 beside it), then:
+scripts/46-build-recovery.sh <fox_16.0 tree>  # lunch, JSON check, m -k 0 adbd recoveryimage (52 beside it), then:
 scripts/44-pack-recovery.sh <recovery.img>    # repack with exact stock header, smallest of lzma/xz, all checks
 scripts/52-gh-resource-monitor.sh <log> <tsv> # memory/swap/disk during the build; notes on the GitHub run page
 scripts/49-gh-prepare-runner.sh /fox          # GitHub machine only: tools, swap + zswap, compressed btrfs volume
@@ -74,7 +74,8 @@ differs from stock (`prebuilt/stock-recovery-header.txt`). It reads and writes i
 (checked against AOSP's unpack_bootimg on the stock recovery and boot images).
 Self-test done: stock ramdisk + our kernel → 47.8 MB image, ramdisk 10.4 MiB, header identical.
 `46-build-recovery.sh` was run against a stand-in OrangeFox tree: it packs on success and stops on a failed
-lunch, a failed build or a wrong folder.
+lunch, a failed build or a wrong folder, and lists each failed step from the build's `error.log`. Its JSON check
+(right after lunch) was run on the real lunch: it passes with this tree, and it stops the run 4 mistake.
 
 ### fox_16.0 notes (found by reading its source, before the first build)
 
@@ -82,6 +83,9 @@ lunch, a failed build or a wrong folder.
   the tree uses `FOX_VANILLA_BUILD` and `OF_USE_LZMA_COMPRESSION`.
 - `FOX_DISABLE_UPDATEZIP=1`: no OrangeFox installer zip. Only the image repacked by 44 is ever flashed.
 - No `PRODUCT_SOONG_NAMESPACES`: the tree has no Soong modules.
+- No quotes around values that make copies into JSON (`soong.<product>.extra.variables`, for example
+  `TARGET_RECOVERY_PIXEL_FORMAT`): make doesn't escape them, and the build stops at `product_config.json` (run 4).
+  `TW_BRIGHTNESS_PATH` keeps its quotes. It only goes into a C define, and TWRP's Soong config drops the quotes.
 
 ## Phone test plan (only with the user's go-ahead)
 

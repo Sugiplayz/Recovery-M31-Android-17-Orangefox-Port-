@@ -28,17 +28,85 @@ annotate() {   # annotate <title> [<log: its error lines, else its last lines, g
   [ "${GITHUB_ACTIONS:-}" = true ] || return 0
   local msg=""
   if [ -n "${2:-}" ] && [ -f "$2" ]; then
-    msg=$(grep -aE 'error:|FAIL|fatal:|build stopped|^\*\*' "$2" | cut -c1-400 | tail -15 || true)
+    # Build progress lines are left out: module paths in them can hold "error:" (run 4: "crates/thiserror:libthiserror").
+    msg=$(grep -avE '^\[ *[0-9]+% [0-9]+/[0-9]+\]' "$2" \
+            | grep -aE '(^|[^[:alnum:]_])(error|fatal):|FAIL|build stopped|^\*\*|^#### ' \
+            | awk '!seen[$0]++' | cut -c1-400 | tail -15 || true)
     [ -n "$msg" ] || msg=$(tail -20 "$2" | cut -c1-400 || true)
   fi
   msg=${msg:0:4000}
   msg=${msg//'%'/'%25'}; msg=${msg//$'\r'/'%0D'}; msg=${msg//$'\n'/'%0A'}
   echo "::error title=$1::${msg:-$1}"
 }
-gh_note() {    # gh_note <notice|warning> <title> <message>   (GitHub only; the title has no ":" or ",")
+gh_note() {    # gh_note <notice|warning|error> <title> <message>   (GitHub only; the title has no ":" or ",")
   [ "${GITHUB_ACTIONS:-}" = true ] || return 0
   local m=$3; m=${m//'%'/'%25'}; m=${m//$'\r'/'%0D'}; m=${m//$'\n'/'%0A'}
   echo "::$1 title=$2::$m"
+}
+# The build tool's own out/error.log holds each failed step in full ("FAILED:", "Outputs:", "Error:", "Command:",
+# "Output:"). One error note per failed step, at most 5 (GitHub keeps 10 per step): run 4's note had the name of the
+# failed step but not what it printed.
+annotate_failed_steps() {   # annotate_failed_steps <error.log>
+  [ "${GITHUB_ACTIONS:-}" = true ] && [ -s "$1" ] || return 0
+  local total i msg
+  total=$(grep -ac '^FAILED: ' "$1" || true)
+  if [ "${total:-0}" -eq 0 ]; then
+    gh_note error "Build errors" "$(grep -av '^$' "$1" | cut -c1-400 | head -40)"
+    return 0
+  fi
+  for i in $(seq 1 $(( total < 5 ? total : 5 ))); do
+    msg=$(awk -v want="$i" '/^FAILED: /{ k++ } k == want' "$1" | grep -av '^$' | cut -c1-400 | head -50)
+    gh_note error "Build step $i of $total failed" "${msg:0:6000}"
+  done
+}
+# The build's first step (the build tool's product-config pass, with WRITE_SOONG_VARIABLES=true) writes two JSON files
+# from our device config: out/soong/soong.<product>.variables, which the build reads at once, and
+# soong.<product>.extra.variables, which nothing reads until the step that merges the two (merge_json, for
+# product_config.json): 53 minutes into run 4. Make writes values into them as they are, without escaping, and one
+# quoted value (TARGET_RECOVERY_PIXEL_FORMAT := "ABGR_8888") broke the second file. Run the same pass and the build's
+# own merge_json.py right after lunch instead, which takes seconds. The build writes both files again itself.
+product_config_check() {
+  local out=${OUT_DIR:-out} tmp v x rc=0
+  v=$out/soong/soong.$TARGET_PRODUCT.variables
+  x=$out/soong/soong.$TARGET_PRODUCT.extra.variables
+  tmp=$(mktemp -d)
+  mkdir -p "$tmp/tmp" && date +%s > "$tmp/build_date.txt"
+  rm -f "$v" "$x"
+  # the environment the build tool gives this pass (build/soong/ui/build/dumpvars.go); config.mk insists on the first 3
+  OUT_DIR=$out TMPDIR=$tmp/tmp BUILD_DATETIME_FILE=$tmp/build_date.txt CALLED_FROM_SETUP=true \
+    WRITE_SOONG_VARIABLES=true DUMP_MANY_VARS=TARGET_PRODUCT \
+    prebuilts/build-tools/linux-x86/bin/ckati -f build/make/core/config.mk dump-many-vars \
+    "MAKECMDGOALS=adbd recoveryimage" > "$tmp/kati.out" 2> "$tmp/kati.err" || rc=$?
+  if [ "$rc" -ne 0 ] || [ ! -s "$v" ] || [ ! -s "$x" ]; then
+    # Not shown to be our config's fault: leave it to the build, which runs the same pass first thing.
+    tail -5 "$tmp/kati.err"
+    echo "WARNING: the product-config pass did not run here (exit $rc); the build runs it itself"
+    gh_note warning "Product config check skipped" "the product-config pass did not run here (exit $rc)"
+    rm -rf "$tmp"; return 0
+  fi
+  if python3 -I build/soong/scripts/merge_json.py "$tmp/product_config.json" "$v" "$x" > "$tmp/merge.log" 2>&1; then
+    echo "product config: both JSON files are valid and merge cleanly"
+    rm -rf "$tmp"; return 0
+  fi
+  {
+    grep -av 'identical values' "$tmp/merge.log"
+    python3 -I - "$v" "$x" <<'PY'
+import json, sys
+for f in sys.argv[1:]:
+    try:
+        json.load(open(f))
+    except ValueError as e:
+        n, lines = getattr(e, "lineno", 0), open(f).read().splitlines()
+        if 0 < n <= len(lines):
+            print(f"{f.rsplit('/', 1)[-1]} line {n}: {lines[n - 1].strip()}")
+PY
+    echo "A value in our device config probably has a quote or a backslash in it: make copies values into JSON unescaped."
+  } > "$tmp/report.txt" 2>&1
+  cat "$tmp/report.txt"
+  echo "FAIL: the build would stop at product_config.json (merge_json), as run 4 did after 53 minutes"
+  gh_note error "Product config check failed" "$(cut -c1-400 "$tmp/report.txt" | head -30)"
+  rm -rf "$tmp"
+  return 1
 }
 # GitHub only: give the build its own systemd scope. GitHub's runner is a systemd service, and systemd's default for
 # a service is OOMPolicy=stop: when the kernel kills any one of its processes for lack of memory, systemd stops the
@@ -98,6 +166,7 @@ if ! diff -rq "$TREE" device/samsung/m31 > /dev/null 2>&1 || [ -e .repo/local_ma
   exit 1
 fi
 echo "lunch: TARGET_PRODUCT=$TARGET_PRODUCT TARGET_RELEASE=${TARGET_RELEASE:-?} variant=$TARGET_BUILD_VARIANT out=$ANDROID_PRODUCT_OUT"
+product_config_check || exit 1
 if [ "${LUNCH_ONLY:-0}" = 1 ]; then echo "lunch OK; LUNCH_ONLY=1, so not building"; exit 0; fi
 if [ "${GITHUB_ACTIONS:-}" = true ]; then contain_build || true; fi   # never stops the build itself
 start=$(date +%s)
@@ -105,13 +174,21 @@ start=$(date +%s)
 FOX_VOL="$FOX" bash "$S/52-gh-resource-monitor.sh" "$LOG" "$LOG_DIR/resources.tsv" &
 mon=$!
 set +e                                   # m is an envsetup.sh function too; take its exit code from PIPESTATUS
-m -j"$JOBS" adbd recoveryimage 2>&1 | tee "$LOG"
+# -k 0: after a failed step, go on with every step that doesn't need it, so one run shows all the failures that don't
+# depend on each other (run 4 stopped at its first). A build that works is the same either way.
+m -j"$JOBS" -k 0 adbd recoveryimage 2>&1 | tee "$LOG"
 build_rc=${PIPESTATUS[0]}
 kill -TERM "$mon" 2>/dev/null; wait "$mon" 2>/dev/null
 set -e
 echo "build ended after $(( ($(date +%s) - start) / 60 )) min with exit code $build_rc; log $LOG; free $(free_gb "$FOX") GB"
 if [ "$build_rc" -ne 0 ]; then
   echo "FAIL: the OrangeFox build failed (see the end of $LOG)"
+  E=${OUT_DIR:-out}/error.log
+  if [ -s "$E" ]; then
+    echo "--- the steps that failed ($(grep -ac '^FAILED: ' "$E" || true) in $E; each one in full there):"
+    grep -a '^FAILED: ' "$E" | cut -c1-300 | head -20 || true
+    annotate_failed_steps "$E"
+  fi
   annotate "OrangeFox build failed (exit $build_rc)" "$LOG"
   exit "$build_rc"
 fi

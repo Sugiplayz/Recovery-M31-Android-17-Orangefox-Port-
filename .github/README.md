@@ -26,11 +26,11 @@ is an allow-list: anything new stays out unless it is added to that list by name
 | `48-fox-makefile-check.sh [<fox tree>]` | Evaluates OrangeFox's own makefiles with our settings, so a wrong or obsolete flag fails in seconds, not an hour into the build. |
 | `49-gh-prepare-runner.sh <mount>` | GitHub machine only: installs build tools, frees disk space, adds swap with zswap in front of it, makes one btrfs volume with zstd compression from the free space of every disk. |
 | `50-sync-fox.sh <dir> <branch> [<reports>]` | Downloads the OrangeFox source a few projects at a time and drops each project's git data right after its checkout (the build never needs it), recording every revision first. |
-| `46-build-recovery.sh <fox tree>` | `lunch twrp_m31-bp2a-eng`, `m adbd recoveryimage` (on GitHub in a systemd scope of its own, see below), then runs 44. |
+| `46-build-recovery.sh <fox tree>` | `lunch twrp_m31-bp2a-eng`, then a check of the two JSON files the build writes from our config (below), then `m -k 0 adbd recoveryimage` (on GitHub in a systemd scope of its own, see below), then runs 44. |
 | `52-gh-resource-monitor.sh <log> <tsv>` | Runs beside the build (46 starts it): memory, swap, disk and build phase every 15 s into `resources.tsv`; on GitHub also notes on the run page (below). |
 | `44-pack-recovery.sh <recovery.img>` | Repacks with the exact stock header values and the smallest LZMA/XZ ramdisk, then checks everything (below). |
 | `45-recovery-prebuilts.sh` | PC only: refreshes `prebuilt/` from our kernel build and the stock firmware. |
-| `51-fox-lunch-check.sh [<dir>]` | PC only, before every push: runs the real `lunch` (46 with `LUNCH_ONLY=1`, the build step's settings) on a partial fox_16.0 tree of about 2.6 GB. It catches device-config mistakes in a few minutes; run 2 failed on one 40 minutes in. |
+| `51-fox-lunch-check.sh [<dir>]` | PC only, before every push: runs the real `lunch` (46 with `LUNCH_ONLY=1`, the build step's settings) on a partial fox_16.0 tree of about 2.6 GB, with 46's JSON check. It catches device-config mistakes in a few minutes; run 2 failed on one 40 minutes in, run 4 on another 53 minutes into the build. |
 | `bootimg.py`, `dtimg.py`, `10-cpu-check.py` | Boot image reader, Samsung DT-table tool, ARMv8.0 instruction check. Standard library only. |
 
 ## How a build runs
@@ -46,7 +46,14 @@ untick "Use the compiler cache" there.
 4. Restore the compiler cache from the last run. This comes after the download, so the cache doesn't take space
    the source needs.
 5. Check OrangeFox's makefiles against the downloaded source (48).
-6. Build (46) and pack (44). 44 refuses the image if any of these fail:
+6. Build (46) and pack (44). Right after lunch, 46 runs the build's first step on its own: the product-config pass
+   that writes `out/soong/soong.twrp_m31.variables` and `soong.twrp_m31.extra.variables` from our config. Then it
+   merges the two with the build's own `merge_json.py`, which takes seconds. Make copies values into these files
+   without escaping them, so a value in quotes breaks the second one. Nothing reads that file until the merge step
+   for `product_config.json`. In run 4 that was 53 minutes into the build, over
+   `TARGET_RECOVERY_PIXEL_FORMAT := "ABGR_8888"`.
+   The build runs with `-k 0`: after a failed step it goes on with every step that doesn't need it, so one run shows
+   all the failures that don't depend on each other. 44 refuses the image if any of these fail:
    - the ramdisk is over 15.5 MiB (the M31 bootloader's limit);
    - the image doesn't fit the recovery partition;
    - a binary uses instructions the Cortex-A73/A53 can't run, or can't be checked;
@@ -62,7 +69,9 @@ untick "Use the compiler cache" there.
    a signed-in account, and a machine that dies uploads no logs at all. During the build: where it runs (its own
    systemd scope), progress after 10 minutes and then every 30 (phase, free RAM, swap, biggest process, free disk),
    a warning when memory or disk runs low, an error for each process the kernel kills for lack of memory, and a
-   summary at the end. A failure in lunch, the build or the repack shows as an error note with the error lines.
+   summary at the end. A failure in lunch, the JSON check, the build or the repack shows as an error note with the
+   error lines. Each failed build step gets a note of its own with its command and everything it printed, up to 5
+   steps. These come from the build system's own `error.log`, which is also in the logs as `fox-error.log`.
 
    Artifacts are kept for 7 days.
 
@@ -101,6 +110,11 @@ process of the service is killed that way, systemd stops all of it, the runner i
 - the swap file is 24 GB on machines with 12 GB of RAM or more (12 GB below that), with zswap in front of it:
   swapped-out pages stay compressed in RAM, and only the coldest go to the disk;
 - 52 records memory, swap and disk during the build and writes the notes described above.
+
+Run 4 confirmed both the cause and the fix. The runner's own service had `OOMPolicy=stop`. In a scope of its own,
+the build's analysis step (soong_build, 13.1 GB at its peak) pushed swap to 13.3 GB, with zswap holding 5.4 GB in
+0.8 GB of RAM, and nothing was killed. Free RAM was back to 10 GB by minute 40. Run 4 then stopped on our config,
+not on memory (see step 6 above).
 
 Other limits: artifacts are kept for 7 days. Private repos get 500 MB of artifact storage, and one run's image plus
 logs is about 50 MB. The compiler cache lives in the separate Actions cache, which holds up to 10 GB per repo.
