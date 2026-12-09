@@ -22,3 +22,4 @@
 !/scripts/50-sync-fox.sh
 !/scripts/51-fox-lunch-check.sh
 !/scripts/52-gh-resource-monitor.sh
+!/scripts/53-cpu-check-tests.sh

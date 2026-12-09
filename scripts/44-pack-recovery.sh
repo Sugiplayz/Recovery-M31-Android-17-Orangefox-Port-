@@ -77,6 +77,8 @@ echo "contents: $NEED present"
 find "$W/root" -type f -exec sh -c 'head -c4 "$1" | grep -q "ELF" && echo "$1"' _ {} \; > "$W/elves.txt"
 N_ELF=$(wc -l < "$W/elves.txt")
 [ "$N_ELF" -gt 0 ] || fail "no ELF files found in the ramdisk"
+# the checker first proves itself on hand-made code (53: forms it must accept, near misses it must refuse)
+bash "$S/53-cpu-check-tests.sh" > "$W/cpu-selftest.log" 2>&1 || { cat "$W/cpu-selftest.log"; fail "the ARMv8.0 check failed its own self-test (53)"; }
 python3 -I "$S/10-cpu-check.py" "$W/cpu.tsv" "@$W/elves.txt" > "$W/cpu.log" 2>&1 || { cat "$W/cpu.log"; fail "ARMv8.0 check failed (see above)"; }
 [ $(( $(wc -l < "$W/cpu.tsv") - 1 )) -eq "$N_ELF" ] || fail "ARMv8.0 check scanned $(( $(wc -l < "$W/cpu.tsv") - 1 )) of $N_ELF ELF files (32-bit or non-ARM files?)"
 if grep -q $'\terror:' "$W/cpu.tsv"; then

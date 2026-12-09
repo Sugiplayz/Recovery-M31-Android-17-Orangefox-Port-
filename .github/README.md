@@ -32,6 +32,7 @@ is an allow-list: anything new stays out unless it is added to that list by name
 | `45-recovery-prebuilts.sh` | PC only: refreshes `prebuilt/` from our kernel build and the stock firmware. |
 | `51-fox-lunch-check.sh [<dir>]` | PC only, before every push: runs the real `lunch` (46 with `LUNCH_ONLY=1`, the build step's settings) on a partial fox_16.0 tree of about 2.6 GB, with 46's JSON check. It catches device-config mistakes in a few minutes; run 2 failed on one 40 minutes in, run 4 on another 53 minutes into the build. |
 | `bootimg.py`, `dtimg.py`, `10-cpu-check.py` | Boot image reader, Samsung DT-table tool, ARMv8.0 instruction check. Standard library only. |
+| `53-cpu-check-tests.sh` | Self-test of the ARMv8.0 check: 32 hand-made ARM64 cases, each form of CPU check it must accept and the near misses it must refuse. 47 runs it where the ARM64 binutils are installed, and 44 runs it before every use of the check. It also fails if any one of the check's rules is removed (tested by breaking each rule in turn). |
 
 ## How a build runs
 

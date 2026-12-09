@@ -12,7 +12,7 @@ T=$(cd "$S/../recovery/device_samsung_m31" && pwd)
 rc=0
 for f in "$T/vendorsetup.sh" "$S/44-pack-recovery.sh" "$S/45-recovery-prebuilts.sh" "$S/46-build-recovery.sh" \
          "$S/48-fox-makefile-check.sh" "$S/49-gh-prepare-runner.sh" "$S/50-sync-fox.sh" "$S/51-fox-lunch-check.sh" \
-         "$S/52-gh-resource-monitor.sh"; do
+         "$S/52-gh-resource-monitor.sh" "$S/53-cpu-check-tests.sh"; do
   [ -f "$f" ] || continue
   bash -n "$f" && echo "shell syntax ok: $(basename "$f")" || rc=1; done
 for f in "$S/bootimg.py" "$S/10-cpu-check.py" "$S/dtimg.py"; do
@@ -58,5 +58,12 @@ if [ -s "$P" ]; then pats="$pats|$(grep -v '^[[:space:]]*$' "$P" | paste -sd'|')
 hits=$( { grep -rlIiE -e "$pats" -e '@gmail\.com' "$T"; grep -rlaiE -e "$pats" "$T"; } | sort -u)
 if [ -n "$hits" ]; then echo "personal data found in:"; echo "$hits"; rc=1; else echo "no personal data in the tree (text and binary files)"; fi
 (cd "$T/prebuilt" && sha256sum -c --quiet SHA256SUMS) && echo "prebuilt checksums ok" || { echo "prebuilt checksums FAIL"; rc=1; }
+# the ARMv8.0 check's self-test needs the ARM64 binutils; GitHub runs this lint before 49 installs them (44 runs it
+# again there, before the check is used)
+st=$(bash "$S/53-cpu-check-tests.sh" 2>&1); case $? in
+  0) echo "$st" | tail -1 ;;
+  3) echo "NOTE: ARMv8.0 check self-test skipped here (${st#SKIP: })" ;;
+  *) echo "$st"; rc=1 ;;
+esac
 bash "$S/48-fox-makefile-check.sh" ${1:+"$1"} || rc=1
 exit $rc

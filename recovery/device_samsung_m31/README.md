@@ -57,6 +57,7 @@ scripts/45-recovery-prebuilts.sh              # our kernel + stock DT tables int
 scripts/46-build-recovery.sh <fox_16.0 tree>  # lunch, JSON check, m -k 0 adbd recoveryimage (52 beside it), then:
 scripts/44-pack-recovery.sh <recovery.img>    # repack with exact stock header, smallest of lzma/xz, all checks
 scripts/52-gh-resource-monitor.sh <log> <tsv> # memory/swap/disk during the build; notes on the GitHub run page
+scripts/53-cpu-check-tests.sh                 # self-test of the ARMv8.0 check (47 and 44 run it)
 scripts/49-gh-prepare-runner.sh /fox          # GitHub machine only: tools, swap + zswap, compressed btrfs volume
 scripts/50-sync-fox.sh /fox/src fox_16.0 out  # download, dropping each project's git data after checkout
 ```
@@ -72,7 +73,7 @@ OrangeFox's own makefiles with our settings. It was also checked against planted
 any binary has instructions the A73/A53 can't run (or can't be checked), our files are missing, or the header
 differs from stock (`prebuilt/stock-recovery-header.txt`). A newer instruction only passes where the code proves
 a CPU check comes first (the compiler's outline atomics and SME helpers, or start-up dispatch). The check
-(`scripts/10-cpu-check.py`) was tested on 29 hand-made cases (8 to accept, 21 to refuse), OrangeFox's prebuilts,
+(`scripts/10-cpu-check.py`) is tested on 32 hand-made cases (`scripts/53-cpu-check-tests.sh`), OrangeFox's prebuilts,
 the stock recovery, and the S26 FE's ramdisks: its 3 static programs from the same Android 16 toolchain pass, and
 all 177 of its programs built for newer CPUs fail. It reads and writes images with `scripts/bootimg.py`
 (checked against AOSP's unpack_bootimg on the stock recovery and boot images).
