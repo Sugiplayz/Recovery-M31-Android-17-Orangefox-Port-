@@ -82,6 +82,11 @@ BOARD_SUPER_PARTITION_GROUPS := m31_dynamic_partitions
 BOARD_M31_DYNAMIC_PARTITIONS_SIZE := 6535774208
 BOARD_M31_DYNAMIC_PARTITIONS_PARTITION_LIST := system system_ext vendor product odm
 
+# The M31 is not A/B: one set of partitions, no _a/_b slots. Android 16's build/make/core/board_config.mk sets
+# AB_OTA_UPDATER := true when a device leaves it empty, and then the recovery (ro.build.ab_update=true) looks for
+# slot names in super and cannot open system/vendor/product/odm (phone test 1, 2026-12-10).
+AB_OTA_UPDATER := false
+
 # ---------------------------------------------------------------------------------------------------------
 # File systems
 # ---------------------------------------------------------------------------------------------------------
