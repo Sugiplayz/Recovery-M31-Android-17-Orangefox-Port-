@@ -29,7 +29,7 @@ Whole files:
   atomic may be left. Example: glibc's SVE memcpy in a static 7za. Verdict maybe(ifunc).
 A file compiled for a newer CPU still fails: the compiler puts v8.1 atomics inline all over it.
 """
-import bisect, os, re, shutil, subprocess, sys
+import bisect, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 OBJDUMP = "aarch64-linux-gnu-objdump"
@@ -143,12 +143,14 @@ def scan(p):
     skips = []                                          # (test address, target, run, called function or None)
     branches = []                                       # (target, source) of every direct branch
     try:
-        proc = run([OBJDUMP, "-d", "--no-show-raw-insn", p])
-        # objdump failing (unreadable file, wrong format) must not look like "no new instructions found"
-        if proc.returncode != 0 or "\t" not in proc.stdout:
-            return p, None, f"objdump exit {proc.returncode}: {proc.stderr.strip()[:200]}", 0
-        prev, rn = ["", "", ""], 0
-        for line in proc.stdout.splitlines():
+        # Read as it comes: the disassembly of a large library (100+ MB) is gigabytes of text.
+        err = tempfile.TemporaryFile()
+        proc = subprocess.Popen([OBJDUMP, "-d", "--no-show-raw-insn", p], stdout=subprocess.PIPE, stderr=err,
+                                text=True, errors="replace")
+        prev, rn, tab = ["", "", ""], 0, False
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            tab = tab or "\t" in line
             m = INSN.match(line)
             if not m:                                   # a label, "...", a blank line: the run of code ends
                 prev, rn = ["", "", ""], rn + 1
@@ -170,6 +172,11 @@ def scan(p):
                 elif r and c and addr < int(r.group(1), 16) <= addr + MAX_SKIP:
                     skips.append((addr, int(r.group(1), 16), rn, int(c.group(1), 16)))
             prev = prev[1:] + [line]
+        proc.wait()
+        # objdump failing (unreadable file, wrong format) must not look like "no new instructions found"
+        if proc.returncode != 0 or not tab:
+            err.seek(0)
+            return p, None, f"objdump exit {proc.returncode}: {err.read().decode(errors='replace').strip()[:200]}", 0
         if skips and any(k == SME for _, k, _ in hits):
             spans = checked_spans(p, skips, hits, branches)
             left = [(a, k, r) for a, k, r in hits
